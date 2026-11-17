@@ -1022,6 +1022,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     UpdateInfluenceFactors();
                 }
             }
+            bool openedSavedFolder = false;
             if (File.Exists(LastFolderFile))
             {
                 var folder = File.ReadAllText(LastFolderFile).Trim();
@@ -1037,7 +1038,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     catch { }
                 }
                 if (Directory.Exists(folder))
+                {
                     await OpenFolderAsync(folder);
+                    openedSavedFolder = true;
+                }
+            }
+
+            // 首次运行（或上次的文件夹已被删除）时，自动载入随程序附带的默认示例图，
+            // 打开软件即可直接演示，不用先手动找目录。
+            if (!openedSavedFolder)
+            {
+                var samples = Path.Combine(AppContext.BaseDirectory, "Samples");
+                if (Directory.Exists(samples))
+                    await OpenFolderAsync(samples);
             }
         }
         catch { /* ignore */ }
