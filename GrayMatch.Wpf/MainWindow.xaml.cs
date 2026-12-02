@@ -57,7 +57,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     // 图片随程序输出到 bin\Samples\NAS_65_BOSATray，优先用该目录，找不到再回退本机原始路径。
     private static readonly string DefaultDemoFolder = ResolveDefaultDemoFolder();
     private static readonly OpenCvSharp.Rect DefaultDemoTemplateRoi = new(988, 279, 678, 1411);
-    private const string DemoSeedVersion = "NAS65-BOSATray-2";
+    private const string DemoSeedVersion = "NAS65-BOSATray-3";
 
     // original color source, kept so defect pixels can be repainted red without re-decoding the file
     private Mat? _sourceColor;
@@ -1112,18 +1112,29 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 await SaveTemplateAsync(tpl);
             }
 
-            // 这批样本基本无旋转，±5°、金字塔 2 已足够，避免默认全角度扫描拖慢演示。
+            // 这批样本基本无旋转；开启轮廓匹配（边缘梯度图），用较大的平滑压掉反光/阴影干扰。
+            // 注意：轮廓模式走全分辨率老路径，角度范围需 ≥ ±12° 才有结果。
             _suppressAutoMatch = true;
-            SldAngleStart.Value = -5;
-            SldAngleEnd.Value = 5;
-            SldAngleStep.Value = 1;
-            SldThreshold.Value = 0.60;
+            SldAngleStart.Value = -12;
+            SldAngleEnd.Value = 12;
+            SldAngleStep.Value = 2;
+            SldThreshold.Value = 0.38;
             SldOverlap.Value = 0.25;
             SldTopN.Value = 10;
             SldPyramid.Value = 2;
+            SldContourBlur.Value = 6;
+            SldContourThreshold.Value = 30;
             ChkDense.IsChecked = true;
-            ChkContour.IsChecked = false;
+            ChkContour.IsChecked = true;   // 轮廓匹配：抗阴影/光照，0068426 也能命中
             _suppressAutoMatch = false;
+            // 抑制期间 ValueChanged 被拦掉，数值标签不会自动刷新，这里补一次。
+            TbAngleStartVal.Text = "-12";
+            TbAngleEndVal.Text = "12";
+            TbAngleStepVal.Text = "2.0";
+            TbThresholdVal.Text = "0.38";
+            TbOverlapVal.Text = "0.25";
+            TbTopNVal.Text = "10";
+            TbPyramidVal.Text = "2";
             UpdateInfluenceFactors();
 
             await OpenFolderAsync(DefaultDemoFolder);
