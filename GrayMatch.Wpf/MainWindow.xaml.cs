@@ -53,6 +53,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private List<string> _imageFiles = new();
     private string? _lastFolder;
 
+    // 启动演示默认值：首次应用本版本时自动载入该文件夹，并套用预设模板与轻量匹配参数。
+    // 之后用户手动改文件夹/模板/参数都按原有逻辑持久化，不再被覆盖。
+    private const string DefaultDemoFolder = @"D:\wqz\视觉\NAS_65_BOSATray";
+    private static readonly OpenCvSharp.Rect DefaultDemoTemplateRoi = new(988, 279, 678, 1411);
+    private const string DemoSeedVersion = "NAS65-BOSATray-1";
+
     // original color source, kept so defect pixels can be repainted red without re-decoding the file
     private Mat? _sourceColor;
 
@@ -793,6 +799,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private static readonly string LastFolderFile = Path.Combine(AppDataDir, "lastFolder.txt");
     private static readonly string TemplateFile = Path.Combine(AppDataDir, "template.png");
     private static readonly string SettingsFile = Path.Combine(AppDataDir, "settings.json");
+    private static readonly string DemoSeedFile = Path.Combine(AppDataDir, "demoSeed.txt");
 
     // 配置版本：1（或缺失）= 老文件。老文件里的 Dense 可能是「初始化时 ChkDense 还不存在」
     // 被误写成 false 的结果，所以升级到 2 时统一回到推荐默认（勾选）。
@@ -1009,6 +1016,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             ApplyPersistedSettings();   // 先回填参数控件
 
+            // 首次应用本演示配置：直接打开指定文件夹并套用预设模板/参数；
+            // 之后正常走「上次文件夹 + 已保存模板」逻辑，不再覆盖用户操作。
+            if (await TrySeedDemoDefaultsAsync())
+            {
+                SaveSettings();
+                return;
+            }
+
             if (File.Exists(TemplateFile))
             {
                 using var t = Cv2.ImRead(TemplateFile, ImreadModes.Grayscale);
@@ -1058,6 +1073,78 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // 无论新旧配置，启动完成时都落一次盘：首次运行会生成完整 settings.json，
         // 老文件则升级到当前 SchemaVersion，保证下次启动读到的参数就是眼前这份。
         SaveSettings();
+    }
+
+    /// <summary>
+    /// 首次应用本版本时，用预设文件夹 + 预设模板把演示环境准备好：
+    /// 模板直接从该文件夹首张图固定 ROI 截取（不依赖原图先加载），再打开整个文件夹。
+    /// 打开后列表选中第一张会自动载入并匹配；用户之后切换图片即自动套用同一模板。
+    /// 返回 true 表示本次已应用，跳过常规的「上次文件夹 / 已存模板」流程。
+    /// </summary>
+    private async Task<bool> TrySeedDemoDefaultsAsync()
+    {
+        try
+        {
+            if (!Directory.Exists(DefaultDemoFolder)) return false;
+            if (File.Exists(DemoSeedFile) &&
+                File.ReadAllText(DemoSeedFile).Trim() == DemoSeedVersion) return false;
+
+            var exts = new HashSet<string> { ".bmp", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".gif", ".webp" };
+            string? first = Directory.GetFiles(DefaultDemoFolder, "*.*")
+                .Where(f => exts.Contains(Path.GetExtension(f).ToLowerInvariant()))
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+            if (first == null) return false;
+
+            using (var img = Cv2.ImRead(first, ImreadModes.Grayscale))
+            {
+                if (img == null || img.Empty()) return false;
+                var roi = ClampRoi(DefaultDemoTemplateRoi, img.Width, img.Height);
+                if (roi.Width < 8 || roi.Height < 8) return false;
+
+                using var tpl = new Mat(img, roi).Clone();
+                _matcher.SetTemplate(tpl);
+                TemplateSizeText = $"{tpl.Width} × {tpl.Height}";
+                _templateW = tpl.Width;
+                _templateH = tpl.Height;
+                RefreshTemplateVisuals();
+                UpdateInfluenceFactors();
+                await SaveTemplateAsync(tpl);
+            }
+
+            // 这批样本基本无旋转，±5°、金字塔 2 已足够，避免默认全角度扫描拖慢演示。
+            _suppressAutoMatch = true;
+            SldAngleStart.Value = -5;
+            SldAngleEnd.Value = 5;
+            SldAngleStep.Value = 1;
+            SldThreshold.Value = 0.60;
+            SldOverlap.Value = 0.25;
+            SldTopN.Value = 10;
+            SldPyramid.Value = 2;
+            ChkDense.IsChecked = true;
+            ChkContour.IsChecked = false;
+            _suppressAutoMatch = false;
+            UpdateInfluenceFactors();
+
+            await OpenFolderAsync(DefaultDemoFolder);
+            Directory.CreateDirectory(AppDataDir);
+            File.WriteAllText(DemoSeedFile, DemoSeedVersion);
+            StatusText = $"已载入默认演示：{DefaultDemoFolder}（模板 {_templateW}×{_templateH}，点击左侧图片即自动匹配）";
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static OpenCvSharp.Rect ClampRoi(OpenCvSharp.Rect roi, int width, int height)
+    {
+        int x = System.Math.Max(0, System.Math.Min(roi.X, width - 1));
+        int y = System.Math.Max(0, System.Math.Min(roi.Y, height - 1));
+        return new OpenCvSharp.Rect(x, y,
+            System.Math.Min(roi.Width, width - x),
+            System.Math.Min(roi.Height, height - y));
     }
 
     #endregion
