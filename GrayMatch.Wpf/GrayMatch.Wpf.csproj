@@ -22,6 +22,13 @@
              CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- BOSA 托盘演示图：同批 30 张，输出到 Samples\NAS_65_BOSATray，程序启动默认载入该目录。 -->
+  <ItemGroup>
+    <Content Include="..\test_images\NAS_65_BOSATray\*.jpg"
+             Link="Samples\NAS_65_BOSATray\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Include="..\GrayMatch\MatchResult.cs" Link="MatchResult.cs" />
     <Compile Include="..\GrayMatch\RotatedTemplateMatcher.cs" Link="RotatedTemplateMatcher.cs" />

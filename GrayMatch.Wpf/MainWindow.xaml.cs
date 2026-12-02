@@ -54,10 +54,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private string? _lastFolder;
 
     // 启动演示默认值：首次应用本版本时自动载入该文件夹，并套用预设模板与轻量匹配参数。
-    // 之后用户手动改文件夹/模板/参数都按原有逻辑持久化，不再被覆盖。
-    private const string DefaultDemoFolder = @"D:\wqz\视觉\NAS_65_BOSATray";
+    // 图片随程序输出到 bin\Samples\NAS_65_BOSATray，优先用该目录，找不到再回退本机原始路径。
+    private static readonly string DefaultDemoFolder = ResolveDefaultDemoFolder();
     private static readonly OpenCvSharp.Rect DefaultDemoTemplateRoi = new(988, 279, 678, 1411);
-    private const string DemoSeedVersion = "NAS65-BOSATray-1";
+    private const string DemoSeedVersion = "NAS65-BOSATray-2";
 
     // original color source, kept so defect pixels can be repainted red without re-decoding the file
     private Mat? _sourceColor;
@@ -1145,6 +1145,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         return new OpenCvSharp.Rect(x, y,
             System.Math.Min(roi.Width, width - x),
             System.Math.Min(roi.Height, height - y));
+    }
+
+    private static string ResolveDefaultDemoFolder()
+    {
+        var bundled = Path.Combine(AppContext.BaseDirectory, "Samples", "NAS_65_BOSATray");
+        if (Directory.Exists(bundled)) return bundled;
+        return @"D:\wqz\视觉\NAS_65_BOSATray";
     }
 
     #endregion
